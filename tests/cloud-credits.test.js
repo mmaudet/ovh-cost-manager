@@ -4,7 +4,7 @@
  * counts the credits still available and still valid at the time it is read.
  */
 
-const { readCredit, remainingCredit } = require('../data/cloud-credits');
+const { creditDuration, readCredit, remainingCredit } = require('../data/cloud-credits');
 
 // Now, as the server reads the credits: 15 September 2026, noon in Paris
 const NOW = new Date('2026-09-15T12:00:00+02:00');
@@ -55,6 +55,7 @@ describe('remainingCredit', () => {
       project_count: 2,
       // The end of the validity that ends first
       expires_at: '2026-12-01T00:00:00+01:00',
+      known_count: 3,
     });
   });
 
@@ -71,6 +72,8 @@ describe('remainingCredit', () => {
       credit_count: 1,
       project_count: 1,
       expires_at: '2026-09-16T00:00:00+02:00',
+      // Known all the same: the four of them
+      known_count: 4,
     });
   });
 
@@ -79,9 +82,50 @@ describe('remainingCredit', () => {
       .toMatchObject({ available_total: 10, credit_count: 1, expires_at: null });
   });
 
-  test('is nothing without a credit that counts', () => {
+  // A credit used up leaves nothing to consume: known, as OVH backs every Public Cloud
+  // consumption with a credit
+  test('is nothing without a credit that counts, a credit used up known all the same', () => {
     expect(remainingCredit([credit('p1', 0)], NOW)).toEqual({
       available_total: 0, currency: null, credit_count: 0, project_count: 0, expires_at: null,
+      known_count: 1,
     });
+  });
+
+  test('knows no credit without any stored', () => {
+    expect(remainingCredit([], NOW)).toMatchObject({ available_total: 0, known_count: 0 });
+  });
+});
+
+describe('creditDuration', () => {
+  const months = (june, july, august) => [
+    { month: '2026-06', total: june },
+    { month: '2026-07', total: july },
+    { month: '2026-08', total: august },
+  ];
+
+  test('divides the credit by the month that consumed most, to the hundredth', () => {
+    expect(creditDuration(1000, months(250, 300, 120))).toEqual({
+      months_remaining: 3.33, reference_month: '2026-07', reference_total: 300,
+    });
+  });
+
+  test('takes the latest of the months that consumed as much', () => {
+    expect(creditDuration(400, months(200, 100, 200)))
+      .toEqual({ months_remaining: 2, reference_month: '2026-08', reference_total: 200 });
+  });
+
+  test('lasts no month with the credit used up', () => {
+    expect(creditDuration(0, months(250, 300, 120))).toMatchObject({ months_remaining: 0 });
+  });
+
+  test('tells nothing when none of the months consumed', () => {
+    expect(creditDuration(500, months(0, 0, 0)))
+      .toEqual({ months_remaining: null, reference_month: null, reference_total: 0 });
+    expect(creditDuration(500, [])).toMatchObject({ months_remaining: null });
+  });
+
+  test('leaves out a month that a refund brings below nothing', () => {
+    expect(creditDuration(100, months(-20, 0, 50)))
+      .toMatchObject({ months_remaining: 2, reference_month: '2026-08' });
   });
 });

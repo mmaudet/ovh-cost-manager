@@ -43,6 +43,7 @@ const emptyAnswers = {
   // No credit that counts, as the server answers without any
   publicCloudCredit: () => ({
     available_total: 0, currency: null, credit_count: 0, project_count: 0, expires_at: null,
+    known_count: 0, months_remaining: null, reference_month: null, reference_total: 0,
   }),
   webCloudSummary: () => ({
     domain: { count: 0, total: 0 },

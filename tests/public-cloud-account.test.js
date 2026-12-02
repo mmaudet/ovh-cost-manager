@@ -120,6 +120,8 @@ function seed(db) {
     credit('102', 0, null),
     credit('103', 80, '2020-01-01T00:00:00+01:00'),
   ]);
+  // Staging's credit, used up
+  db.cloudDetails.replaceCredits(STAGING, [credit('301', 0, '2099-01-01T00:00:00+01:00')]);
 }
 
 // The dates of September, as the Public Cloud tab asks for its figures
@@ -165,17 +167,17 @@ describe('GET /api/projects', () => {
 
 describe('GET /api/projects/enriched', () => {
   // A project as the route lists it: with its instances, what it consumed in the month of the
-  // last import, its account, and the credit that remains of its credits. The seeded ones are
-  // described by their name.
-  const enriched = (id, name, account, instanceCount, consumed, remainingCredit = 0) => ({
+  // last import, its account, and the credit that remains of its credits: null while none of
+  // them is stored. The seeded ones are described by their name.
+  const enriched = (id, name, account, instanceCount, consumed, remainingCredit = null) => ({
     id, name, description: name, status: 'ok', account,
     instance_count: instanceCount, consumption_total: consumed,
     period_start: '2026-09-01', period_end: '2026-09-14', remaining_credit: remainingCredit,
   });
   // Production's credit still available and valid; its used up one, and its ended one, add
-  // nothing
+  // nothing. Staging's credit is used up: 0, rather than none known, as Legacy's.
   const production = enriched(PRODUCTION, 'Production', LYON, 2, 300, 312.4);
-  const staging = enriched(STAGING, 'Staging', PARIS, 1, 50);
+  const staging = enriched(STAGING, 'Staging', PARIS, 1, 50, 0);
   const legacy = enriched(LEGACY, 'Legacy', null, 1, 20);
 
   test('lists the projects of every account without the parameter, as before, with their account',

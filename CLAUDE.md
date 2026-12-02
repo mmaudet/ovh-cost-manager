@@ -79,10 +79,19 @@ OVH API ──> data/import.js ──> SQLite (ovh-bills.db) ──> server/inde
     `project_credits` whatever its amount and validity, and the credit that remains of them
     (`remainingCredit()`): those whose `available_credit` is positive and whose `validity.to`
     has not passed, **read when the server reads them**, so that a credit that expires counts
-    no more without a new import. `/api/consumption/credit` gives it, and the KPI card next to
-    the forecast shows it while a credit counts; `/api/projects/enriched` gives each project's,
-    `remaining_credit`, which the Public Cloud tab's list of projects shows after the current
-    consumption while a project has one.
+    no more without a new import. As OVH backs every Public Cloud consumption with a credit,
+    whatever the means of payment, credits used up or ended leave 0 € to consume, whereas none
+    stored means the import did not fetch them: `/api/consumption/credit` gives the credit with
+    `known_count`, the credits stored, and the KPI card next to the forecast shows it once one
+    is, at 0 € circled in red when none counts any more. The route also gives how many months
+    the credit lasts (`creditDuration()`): the credit divided by what the projects consumed,
+    before the credits, in the month of use that consumed most among the three before the
+    current one (`db.cloudDetails.getCloudConsumptionByMonth()`). The current month counts among
+    them, as its consumption is not taken off the credit until it is billed. A second card shows
+    it, circled in red below one month; `/api/projects/enriched` gives each
+    project's, `remaining_credit`, `null` while none of its credits is stored, which the Public
+    Cloud tab's list of projects shows after the current consumption once a project has a
+    credit stored, in red below its current consumption, 0 € included.
   - `public-cloud-products.js` — pure: the Public Cloud product of a bill line (`CONTEXT.md`),
     and what lines add up to by product (`productFigures()`), for the Public Cloud cards, a
     project's other services, and the products of a project that the Compare tab compares

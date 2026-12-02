@@ -10,8 +10,9 @@
 
 const {
   LYON, PARIS, NEW_ACCOUNT, UNKNOWN_ACCOUNT, REFUSED, SQLITE_TIME, project, consumption,
-  projectForecast, consumptionMonth, snapshot, historyEntry, balance, movement,
+  projectForecast, consumptionMonth, snapshot, historyEntry, balance, movement, bill,
 } = require('./support/accounts');
+const { shiftMonth } = require('../data/months');
 const { startOcm } = require('./support/ocm-server');
 
 // A time as Date.prototype.toISOString() writes it: the routes date so a figure that they
@@ -278,35 +279,116 @@ describe('GET /api/consumption/current', () => {
 });
 
 describe('GET /api/consumption/credit', () => {
-  // The credit remaining as the route answers it, of credits without an end
-  const remaining = (total, count, expiresAt = null) => ({
+  // The credit remaining as the route answers it, of credits without an end, and how many
+  // credits the import stored, used up and ended included; the seed bills no Public Cloud
+  // consumption, so the months it lasts are unknown
+  const remaining = (total, count, known, expiresAt = null) => ({
     available_total: total, currency: total > 0 ? 'EUR' : null, credit_count: count,
-    project_count: count, expires_at: expiresAt,
+    project_count: count, expires_at: expiresAt, known_count: known,
+    months_remaining: null, reference_month: null, reference_total: 0,
   });
 
-  // Paris's credit still available and valid, and the Unknown account's
+  // Paris's credit still available and valid, and the Unknown account's; and Paris's credits
+  // used up and ended, known all the same
   test('adds up the credits that count of every account without the parameter', async () => {
     expect(await ocm.get('/api/consumption/credit')).toEqual({
       status: 200,
-      body: { ...remaining(332.5, 2), expires_at: '2099-01-01T00:00:00+01:00' },
+      body: { ...remaining(332.5, 2, 4), expires_at: '2099-01-01T00:00:00+01:00' },
     });
   });
 
   test('gives those of the account whose NIC handle it gives', async () => {
     expect(await ocm.get(`/api/consumption/credit${of(PARIS)}`)).toEqual({
-      status: 200, body: remaining(312.4, 1, '2099-01-01T00:00:00+01:00'),
+      status: 200, body: remaining(312.4, 1, 3, '2099-01-01T00:00:00+01:00'),
     });
+    // No credit known: the import did not store any
     expect(await ocm.get(`/api/consumption/credit${of(LYON)}`))
-      .toEqual({ status: 200, body: remaining(0, 0) });
+      .toEqual({ status: 200, body: remaining(0, 0, 0) });
   });
 
   test('gives those of the Unknown account for unknown', async () => {
     expect(await ocm.get(`/api/consumption/credit${of(UNKNOWN_ACCOUNT)}`))
-      .toEqual({ status: 200, body: remaining(20.1, 1) });
+      .toEqual({ status: 200, body: remaining(20.1, 1, 1) });
   });
 
   test('refuses an account that the accounts table does not record', async () => {
     expect((await ocm.get(`/api/consumption/credit${of(REFUSED)}`)).status).toBe(400);
+  });
+});
+
+// How many months of consumption the credit lasts: divided by what the Public Cloud projects
+// consumed in the month of use that consumed most among the three before the current one, which
+// OVHcloud bills on the next month's bills. The server reads the current month from its clock,
+// in UTC: the bills are dated from it.
+describe('the months that the credit of GET /api/consumption/credit lasts', () => {
+  const current = new Date().toISOString().slice(0, 7);
+  // The first day of the month `shift` months from the current one, another day with `day`
+  const dayOf = (shift, day = '01') => `${shiftMonth(current, shift)}-${day}`;
+  const line = (id, billId, projectId, price, description = `${id} line`) => ({
+    id, bill_id: billId, project_id: projectId, domain: projectId || 'example.com',
+    description, quantity: 1, unit_price: price, total_price: price,
+    service_type: 'Compute', resource_type: projectId ? 'cloud_project' : 'domain',
+  });
+
+  // Paris's project consumed 150 €, 200 € and 120 € in the three months before the current
+  // one, and 900 € the month before them; Lyon's 500 € two months before the current one
+  const seedBills = (db) => {
+    db.accounts.upsert({ nic: LYON, currency: 'EUR' });
+    db.accounts.upsert({ nic: PARIS, currency: 'EUR' });
+    project(db, 'project-paris', 'Paris', PARIS);
+    project(db, 'project-lyon', 'Lyon', LYON);
+    db.cloudDetails.replaceCredits('project-paris', [{
+      credit_id: '1', description: null, available: 600, total: null, currency: 'EUR',
+      valid_from: null, valid_to: null,
+    }]);
+    bill(db, 'FR-4', dayOf(-3), PARIS);
+    bill(db, 'FR-3', dayOf(-2), PARIS);
+    bill(db, 'FR-2', dayOf(-1), PARIS);
+    bill(db, 'FR-1', dayOf(0, '05'), PARIS);
+    bill(db, 'FR-LYON', dayOf(-1), LYON);
+    db.details.insertMany([
+      line('FR-4-1', 'FR-4', 'project-paris', 900),
+      line('FR-3-1', 'FR-3', 'project-paris', 150),
+      // The credit that the bill used, which leaves the consumption as it is
+      line('FR-3-2', 'FR-3', 'project-paris', -150, 'Utilisation du crédit Public Cloud'),
+      line('FR-2-1', 'FR-2', 'project-paris', 200),
+      // A service that is not of the Public Cloud
+      line('FR-2-2', 'FR-2', null, 1000),
+      line('FR-1-1', 'FR-1', 'project-paris', 120),
+      line('FR-LYON-1', 'FR-LYON', 'project-lyon', 500),
+    ]);
+  };
+
+  let server;
+  beforeAll(async () => {
+    server = await startOcm(inUtc, { seed: seedBills });
+  }, 30000);
+  afterAll(async () => {
+    await server?.stop();
+  });
+
+  test("divides the account's credit by its month that consumed most", async () => {
+    expect((await server.get(`/api/consumption/credit${of(PARIS)}`)).body).toMatchObject({
+      available_total: 600,
+      months_remaining: 3,
+      reference_month: shiftMonth(current, -2),
+      reference_total: 200,
+    });
+  });
+
+  test("adds up every account's consumption of each month without the parameter", async () => {
+    expect((await server.get('/api/consumption/credit')).body).toMatchObject({
+      available_total: 600,
+      months_remaining: 0.86,
+      reference_month: shiftMonth(current, -2),
+      reference_total: 700,
+    });
+  });
+
+  test('lasts no month for an account without a credit', async () => {
+    expect((await server.get(`/api/consumption/credit${of(LYON)}`)).body).toMatchObject({
+      available_total: 0, months_remaining: 0, reference_total: 500, known_count: 0,
+    });
   });
 });
 

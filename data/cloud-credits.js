@@ -53,13 +53,17 @@ function countsNow(credit, now) {
 /**
  * The credit that remains on the Public Cloud: what the credits that count now add up to
  * (countsNow()), to the cent, how many they are and of how many projects, and when the first of
- * them ends.
+ * them ends. And how many credits the import stored, whatever their amount and validity: as
+ * OVH backs every Public Cloud consumption with a credit, whatever the means of payment, a
+ * credit known but used up or ended leaves nothing to consume, whereas none known means that
+ * the import did not fetch the credits (--include-cloud-details).
  * @param {{project_id: string, available: number, currency: ?string, valid_to: ?string}[]}
  *   credits - The credits of the projects, as the import stored them
  * @param {Date} now
  * @returns {{available_total: number, currency: ?string, credit_count: number,
- *   project_count: number, expires_at: ?string}} expires_at: the end of the validity that ends
- *   first, as OVH gives it, null when none of them ends
+ *   project_count: number, expires_at: ?string, known_count: number}} expires_at: the end of the
+ *   validity that ends first, as OVH gives it, null when none of them ends; known_count: the
+ *   credits stored, those that count and the others
  */
 function remainingCredit(credits, now) {
   const counted = credits.filter((credit) => countsNow(credit, now));
@@ -71,7 +75,34 @@ function remainingCredit(credits, now) {
     credit_count: counted.length,
     project_count: new Set(counted.map(({ project_id: projectId }) => projectId)).size,
     expires_at: ending[0]?.valid_to ?? null,
+    known_count: credits.length,
   };
 }
 
-module.exports = { countsNow, readCredit, remainingCredit };
+/**
+ * How many months of consumption the credit remaining lasts: the credit divided by what the
+ * Public Cloud consumed in the month that consumed most among the months of use given, the three
+ * months before the current one. The current month's consumption is not taken off the credit
+ * until it is billed: the current month is among the months that the credit lasts.
+ * @param {number} availableTotal - The credit remaining (remainingCredit())
+ * @param {{month: string, total: number}[]} monthlyConsumption - The consumption of each month of
+ *   use, before the credits, oldest first
+ * @returns {{months_remaining: ?number, reference_month: ?string, reference_total: number}}
+ *   months_remaining: to the hundredth, null when none of the months consumed; reference_month
+ *   and reference_total: the month that consumed most, the latest of those that consumed as much,
+ *   and what it consumed
+ */
+function creditDuration(availableTotal, monthlyConsumption) {
+  const reference = monthlyConsumption.reduce(
+    (most, month) => (month.total > 0 && month.total >= (most?.total ?? 0) ? month : most),
+    null,
+  );
+  if (!reference) return { months_remaining: null, reference_month: null, reference_total: 0 };
+  return {
+    months_remaining: toCents(Math.max(availableTotal, 0) / reference.total),
+    reference_month: reference.month,
+    reference_total: toCents(reference.total),
+  };
+}
+
+module.exports = { countsNow, creditDuration, readCredit, remainingCredit };
