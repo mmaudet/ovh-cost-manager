@@ -9,9 +9,9 @@ const { spawn } = require('child_process');
 
 // Import database module from data workspace
 const db = require('../data/db');
-const { monthBounds } = require('../data/months');
+const { monthBounds, monthOfDate, shiftMonth } = require('../data/months');
 const { readAccounts } = require('../data/accounts-config');
-const { remainingCredit } = require('../data/cloud-credits');
+const { creditDuration, remainingCredit } = require('../data/cloud-credits');
 
 // Import auth module
 const auth = require('./auth');
@@ -456,17 +456,21 @@ function registerRoutes() {
 
   // The projects of the account the request asks for, or of every account without one, with
   // their instances, their current consumption, their account (#121), and the credit that
-  // remains of their credits today, 0 without any (see data/cloud-credits.js)
+  // remains of their credits today: 0 once they are used up or ended, null while the import
+  // stored none of them (see data/cloud-credits.js)
   app.get('/api/projects/enriched', accountParameter, (req, res) => {
     try {
       const now = new Date();
       const credits = db.cloudDetails.getCredits(req.account);
-      res.json(db.projects.getEnriched(req.account).map((project) => ({
-        ...project,
-        remaining_credit: remainingCredit(
-          credits.filter(({ project_id: projectId }) => projectId === project.id), now,
-        ).available_total,
-      })));
+      res.json(db.projects.getEnriched(req.account).map((project) => {
+        const ofProject = credits.filter(({ project_id: projectId }) => projectId === project.id);
+        return {
+          ...project,
+          remaining_credit: ofProject.length === 0
+            ? null
+            : remainingCredit(ofProject, now).available_total,
+        };
+      }));
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
@@ -1214,11 +1218,21 @@ function registerRoutes() {
 
   // The credit that remains on the Public Cloud projects of the account the request asks for,
   // or, without one, of every account's: what their credits still available and still valid
-  // today add up to, as their last import with the cloud details stored them. See
-  // data/cloud-credits.js.
+  // today add up to, as their last import with the cloud details stored them, and how many
+  // credits it stored, used up and ended included. And how many months of consumption it lasts:
+  // divided by what the Public Cloud consumed in the month of use that consumed most among the
+  // three before the current one, on the bills of the account, the current month among those
+  // that the credit lasts, as its consumption is not taken off the credit until it is billed.
+  // See data/cloud-credits.js.
   app.get('/api/consumption/credit', accountParameter, (req, res) => {
     try {
-      res.json(remainingCredit(db.cloudDetails.getCredits(req.account), new Date()));
+      const now = new Date();
+      const credit = remainingCredit(db.cloudDetails.getCredits(req.account), now);
+      const current = monthOfDate(now);
+      const consumption = db.cloudDetails.getCloudConsumptionByMonth(
+        shiftMonth(current, -3), shiftMonth(current, -1), req.account,
+      );
+      res.json({ ...credit, ...creditDuration(credit.available_total, consumption) });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }

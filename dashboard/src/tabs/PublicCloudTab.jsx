@@ -40,7 +40,7 @@ const projectValues = (accountColumn) => ({
   state: (p) => p.status,
   instances: (p) => (p.inInventory ? p.instance_count || 0 : null),
   consumption: (p) => (p.consumption_total > 0 ? p.consumption_total : null),
-  credit: (p) => (p.remaining_credit > 0 ? p.remaining_credit : null),
+  credit: (p) => p.remaining_credit ?? null,
   billed: (p) => p.billed,
 });
 
@@ -120,9 +120,10 @@ const PublicCloudTab = ({
     projectSorting.sort, projectValues(accountColumn), language,
   );
   // Whether the list gives the credit that remains of each project's credits today, after its
-  // current consumption, which it uses before it is billed: while a project has one, as the
-  // header's card shows the credit of all of them
-  const showsCredit = projectsEnriched.some(({ remaining_credit: credit }) => credit > 0);
+  // current consumption, which it uses before it is billed: once the import stored a credit of a
+  // project, even used up or ended (null while it stored none), as the header's card shows the
+  // credit of all of them
+  const showsCredit = projectsEnriched.some(({ remaining_credit: credit }) => credit != null);
   // The columns of the list: the name, the account, the state, the instances, the consumption,
   // the credit, the amount billed and the chevron, the account and the credit while it shows them
   const columnCount = 6 + (accountColumn ? 1 : 0) + (showsCredit ? 1 : 0);
@@ -355,10 +356,11 @@ const PublicCloudTab = ({
                       <td className="p-3 text-right font-medium">
                         {p.consumption_total > 0 ? `${fmt(p.consumption_total)}€` : '-'}
                       </td>
-                      {/* In red while it is below what the project consumed so far */}
+                      {/* In red while it is below what the project consumed so far, at 0 € once
+                          its credits are used up or ended; none while none of them is known */}
                       {showsCredit && (() => {
-                        const below = p.remaining_credit > 0
-                          && p.remaining_credit < (p.consumption_total || 0);
+                        const known = p.remaining_credit != null;
+                        const below = known && p.remaining_credit < (p.consumption_total || 0);
                         return (
                           <td
                             className={`p-3 text-right font-medium ${below
@@ -366,7 +368,7 @@ const PublicCloudTab = ({
                               : 'text-emerald-700'}`}
                             title={below ? t('creditBelowConsumption') : undefined}
                           >
-                            {p.remaining_credit > 0 ? `${fmt(p.remaining_credit)}€` : '-'}
+                            {known ? `${fmt(p.remaining_credit)}€` : '-'}
                           </td>
                         );
                       })()}

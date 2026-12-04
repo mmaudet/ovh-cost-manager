@@ -253,16 +253,22 @@ export default function Dashboard() {
     fetch: fetchConsumptionForecast,
   }));
 
-  // The credit that remains on the Public Cloud projects, for its KPI card, which shows while a
-  // credit counts: the account shown's, or the sum of the accounts' for all accounts
+  // The credit that remains on the Public Cloud projects, for its KPI card: the account shown's,
+  // or the sum of the accounts' for all accounts. It shows once the import stored a credit, even
+  // used up or ended, as every Public Cloud consumption draws on one: at 0 € when none counts
+  // any more. Not without any, which the import fetches with the cloud details alone.
   const { data: publicCloudCredit } = useQuery(accountQuery(selectedAccount, {
     key: ['publicCloudCredit'],
     fetch: fetchPublicCloudCredit,
   }));
-  const showsCredit = publicCloudCredit?.credit_count > 0;
+  const showsCredit = publicCloudCredit?.known_count > 0;
   // Whether that credit is below the current consumption, which its card then circles in red
   const creditBelowConsumption = showsCredit && consumptionCurrent
     && publicCloudCredit.available_total < (consumptionCurrent.current_total || 0);
+  // Whether it lasts less than a month of consumption, the current month included, which the
+  // card of the months it lasts then circles in red
+  const creditBelowOneMonth = showsCredit && publicCloudCredit.months_remaining != null
+    && publicCloudCredit.months_remaining < 1;
 
   // The services of the account shown that expire within 30 days, or already have, whatever
   // the month: the header counts them, and the Overview lists them (#123)
@@ -726,7 +732,7 @@ export default function Dashboard() {
         {(consumptionCurrent || showsCredit || byResourceType.length > 0) && (
           <div
             className={showsCredit
-              ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-4'
+              ? 'grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 print:grid-cols-5 gap-4'
               : 'grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-4'}
           >
             {consumptionCurrent && (
@@ -802,11 +808,45 @@ export default function Dashboard() {
                 </div>
                 <div className={KPI_FIGURE}>{fmt(publicCloudCredit.available_total)}€</div>
                 <div className="text-sm text-gray-500 mt-2">
-                  {`Public Cloud · ${publicCloudCredit.credit_count} `
-                    + t(publicCloudCredit.credit_count > 1 ? 'credits' : 'credit')}
+                  {publicCloudCredit.credit_count === 0
+                    ? `Public Cloud · ${t('noValidCredit')}`
+                    : `Public Cloud · ${publicCloudCredit.credit_count} `
+                      + t(publicCloudCredit.credit_count > 1 ? 'credits' : 'credit')}
                   {publicCloudCredit.expires_at && ` · ${t('creditUntil')} `
                     + new Date(publicCloudCredit.expires_at)
                       .toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}
+                </div>
+              </div>
+            )}
+            {/* How many months of consumption that credit lasts: divided by what the Public
+                Cloud consumed in the month that consumed most among the three before the
+                current one, which counts among them, as its consumption is not taken off the
+                credit until it is billed. Circled in red below one month */}
+            {showsCredit && (
+              <div
+                className={`${FIGURE_CARD} ${creditBelowOneMonth
+                  ? 'border-2 border-red-500'
+                  : 'border border-gray-100'}`}
+                title={creditBelowOneMonth ? t('creditBelowOneMonth') : undefined}
+              >
+                <div className={KPI_TITLE_ROW}>
+                  <span className="text-gray-500 text-sm font-medium">
+                    {t('creditMonthsRemaining')}
+                  </span>
+                </div>
+                <div className={KPI_FIGURE}>
+                  {publicCloudCredit.months_remaining == null
+                    ? '-'
+                    : `${publicCloudCredit.months_remaining.toLocaleString(locale, {
+                      minimumFractionDigits: 1, maximumFractionDigits: 1,
+                    })} ${t(publicCloudCredit.months_remaining === 1 ? 'creditMonth' : 'creditMonths')}`}
+                </div>
+                <div className="text-sm text-gray-500 mt-2">
+                  {publicCloudCredit.reference_month
+                    ? `${t('creditMonthsBasis')} ${fmt(publicCloudCredit.reference_total)}€ (`
+                      + `${formatMonthLabel(publicCloudCredit.reference_month, language)}) · `
+                      + t('creditMonthsBasisPeriod')
+                    : t('noRecentCloudConsumption')}
                 </div>
               </div>
             )}
