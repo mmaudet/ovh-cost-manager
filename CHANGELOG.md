@@ -12,6 +12,20 @@ sections were written afterwards from the git history.
 
 <!-- scripts/release.sh inserts each new version above the first version heading. -->
 
+## 3.8.0 - 2026-12-04
+
+<!-- Upgrade notes and highlights of this release, if any. -->
+
+### New features
+* feat: show the trends of each Public Cloud project by @cpanissod in https://github.com/mmaudet/ovh-cost-manager/pull/285
+* feat: estimate the months of remaining Public Cloud credit by @cpanissod in https://github.com/mmaudet/ovh-cost-manager/pull/287
+### Bug fixes
+* fix: count the months of credit on the projects that it pays for by @mmaudet in https://github.com/mmaudet/ovh-cost-manager/pull/290
+### Maintenance
+* ci: check the changelog label without pull_request_target by @mmaudet in https://github.com/mmaudet/ovh-cost-manager/pull/288
+
+**Full Changelog**: https://github.com/mmaudet/ovh-cost-manager/compare/v3.7.0...v3.8.0
+
 ## 3.7.0 - 2026-11-20
 
 The credit that remains on the Public Cloud projects:
