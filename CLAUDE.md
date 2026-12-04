@@ -430,9 +430,11 @@ every pull request and push to main.
 
 Every change goes through a pull request: its title is its changelog line, and it needs
 one category label (`feature`, `security`, `bug`, `maintenance`, `dependencies`,
-`documentation`, or `skip-changelog`). `.github/workflows/pr-labels.yml` sets it from a
-Conventional Commits title prefix and fails otherwise; `.github/release.yml` maps the
-labels to the release-note headings.
+`documentation`, or `skip-changelog`). `.github/workflows/pr-labels.yml` checks it, takes a
+Conventional Commits title prefix for it and fails otherwise, and sets the label of the
+prefix on the push to main that merges the pull request: on `pull_request`, as GitHub no
+longer starts `pull_request_target` on public repositories, a fork's token is read-only.
+`.github/release.yml` maps the labels to the release-note headings.
 
 `npm run release -- X.Y.Z` (`scripts/release.sh`) generates the notes from those labels,
 inserts them in `CHANGELOG.md`, bumps the version and opens the release PR;
