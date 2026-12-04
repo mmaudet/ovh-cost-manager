@@ -14,7 +14,15 @@ sections were written afterwards from the git history.
 
 ## 3.8.0 - 2026-12-04
 
-<!-- Upgrade notes and highlights of this release, if any. -->
+The trends of a Public Cloud project, and how long its credit lasts:
+
+- **Trends per Public Cloud project** (#284, in #285). The Trends tab offers a list of the account's Public Cloud projects. Once one is selected, the cards and the monthly trend show that project's costs, the chart by category breaks them down by Public Cloud product, and the GPU and AI Endpoints trends show that project's. The projection of the month in progress applies too. `GET /api/projects/{id}/monthly-trend` gives the trend, and `/api/gpu/summary` and `/api/analysis/ai-endpoints` take a `project` parameter.
+- **Months of credit remaining** (#286, in #287 and #290). A second card next to the remaining credit gives how many months it lasts: the credit divided by the month that consumed most among the three before the current one, counting only the projects that the credit pays for. It is circled in red below one month. `GET /api/consumption/credit` gives it in `months_remaining`.
+
+### Upgrade notes
+
+- **The credit cards now show once the import has stored a credit**, even when every credit is used up or has ended: at 0 € and 0 months, circled in red. Before, they showed only while a credit counted. The Public Cloud tab's list of projects gives 0 € in that case, where it gave nothing.
+- No new table and no new API right. The project list and the credits come from the import with the cloud details (`--include-cloud-details`, or `--all`).
 
 ### New features
 * feat: show the trends of each Public Cloud project by @cpanissod in https://github.com/mmaudet/ovh-cost-manager/pull/285
