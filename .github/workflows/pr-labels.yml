@@ -1,17 +1,22 @@
 name: PR labels
 
 # Every pull request needs one changelog category label (see .github/release.yml).
-# It is set from a Conventional Commits title prefix when there is one ("feat: ...",
-# "fix(ui): ..."); otherwise this check fails until a maintainer adds the label.
+# A Conventional Commits title prefix ("feat: ...", "fix(ui): ...") stands for it: the check
+# passes, and the label is set once the pull request is merged. Otherwise this check fails
+# until a maintainer adds the label.
 #
-# pull_request_target runs with this repository's token, so that labels can also
-# be added to pull requests coming from forks. It must never check out or run the
-# pull request's code: this job only reads its title and labels.
+# Since December 2026, GitHub no longer starts pull_request_target workflows on public
+# repositories by default. On pull_request, the token of a pull request from a fork is
+# read-only: the check only reads the title and labels, and the label is set on the push to
+# main, which runs with this repository's token and the code already merged.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+  push:
+    branches: [main]
 
 permissions:
+  contents: read
   issues: write
   pull-requests: write
 
@@ -38,19 +43,38 @@ jobs:
               test: 'maintenance',
               perf: 'maintenance',
             };
+            const hasCategory = pr => pr.labels.some(label => CATEGORY_LABELS.includes(label.name));
+            const labelOfTitle = pr => {
+              const prefix = pr.title.match(/^(\w+)(\([^)]*\))?!?:/)?.[1]?.toLowerCase();
+              return LABEL_BY_PREFIX[prefix];
+            };
 
-            const pr = context.payload.pull_request;
-            if (pr.labels.some(label => CATEGORY_LABELS.includes(label.name))) return;
-
-            const prefix = pr.title.match(/^(\w+)(\([^)]*\))?!?:/)?.[1]?.toLowerCase();
-            const label = LABEL_BY_PREFIX[prefix];
-            if (label) {
-              await github.rest.issues.addLabels({ ...context.repo, issue_number: pr.number, labels: [label] });
-              core.info(`Labelled "${label}" from the "${prefix}:" title prefix`);
+            if (context.eventName === 'pull_request') {
+              const pr = context.payload.pull_request;
+              if (hasCategory(pr)) return;
+              const label = labelOfTitle(pr);
+              if (label) {
+                core.info(`Labelled "${label}" once merged, from the title prefix`);
+                return;
+              }
+              core.setFailed(
+                `Add a changelog label (${CATEGORY_LABELS.join(', ')}), ` +
+                'or start the title with feat:, fix:, security:, chore:, ci:, build: or docs:.'
+              );
               return;
             }
 
-            core.setFailed(
-              `Add a changelog label (${CATEGORY_LABELS.join(', ')}), ` +
-              'or start the title with feat:, fix:, security:, chore:, ci:, build: or docs:.'
-            );
+            // A push to main: the pull requests that it merged
+            const { data: pulls } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+              ...context.repo, commit_sha: context.sha,
+            });
+            for (const pr of pulls.filter(pr => pr.merged_at && pr.base.ref === 'main')) {
+              if (hasCategory(pr)) continue;
+              const label = labelOfTitle(pr);
+              if (!label) {
+                core.warning(`#${pr.number} was merged without a changelog label`);
+                continue;
+              }
+              await github.rest.issues.addLabels({ ...context.repo, issue_number: pr.number, labels: [label] });
+              core.info(`Labelled #${pr.number} "${label}" from its title prefix`);
+            }

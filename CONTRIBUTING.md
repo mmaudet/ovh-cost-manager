@@ -77,7 +77,7 @@ heading of the release notes:
 | `skip-changelog`                               | Left out, for instance the release pull request |
 
 A title starting with a [Conventional Commits](https://www.conventionalcommits.org/)
-prefix gets its label automatically: `feat:` → `feature`, `fix:` → `bug`,
+prefix gets its label automatically once merged: `feat:` → `feature`, `fix:` → `bug`,
 `security:` → `security`, and `chore:`, `ci:`, `build:`, `docs:`, `refactor:`,
 `test:` or `perf:` → `maintenance`. Otherwise a maintainer sets it during the
 review: the **PR labels** check fails until the pull request has one.
