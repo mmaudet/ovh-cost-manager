@@ -89,8 +89,8 @@ const MonthInProgressNote = ({ t }) => (
 // with the shell's language, translations (t) and amount format (fmt). The months are named by
 // the month of their usage while the shell says so (usageMonths, namesUsageMonths()). While a
 // Public Cloud project is selected (selectedProjectId), the charts and cards show its trend,
-// and the chart by category its products, which the page names; the GPU and AI Endpoints
-// trends, which are the account's, do not show.
+// and the chart by category its products, which the page names, as do the GPU and AI Endpoints
+// trends, which then show that project's.
 const TrendsTab = ({
   trendPeriod, monthlyTrend, trendByCategory: trendByCategoryOfTab, hiddenCategories,
   toggleCategory, gpuTrend, aiEndpointsTrend, monthInProgress, projected, periodMonths,

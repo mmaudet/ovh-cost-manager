@@ -3,7 +3,8 @@ import { screen } from '@testing-library/react';
 import { account } from './fixtures/account.js';
 import { severalAccounts, lyonAccount } from './fixtures/accounts.js';
 import {
-  cardOf, cardRowOf, cloudProjectsTable, openTab, renderDashboard, rowsOf, selectAccount, texts,
+  cardOf, cardRowOf, cloudProjectsTable, openTab, renderDashboard, rowsOf, selectAccount,
+  selectLanguage, texts,
 } from './support/render.jsx';
 
 // The credit that remains on the Public Cloud projects: what their credits still available and
@@ -159,6 +160,17 @@ describe('the card of the months of credit remaining', () => {
       'title', 'Le crédit restant ne couvre pas un mois de consommation, le mois en cours compris',
     );
   });
+
+  // In English, which names one month apart from several: as the figure shows, to the tenth
+  it.each([[0.97, '1.0 month'], [1.04, '1.0 month'], [1.06, '1.1 months']])(
+    'says month for the months that show as one: %s as %s',
+    async (figure, shown) => {
+      const { user } = await renderDashboard(withMonths({ months_remaining: figure }));
+      await selectLanguage(user, 'en');
+
+      expect(texts(cardOf('Months of credit remaining'))[1]).toBe(shown);
+    },
+  );
 
   it('tells no months without a consumption in the three months', async () => {
     await renderDashboard(withMonths({

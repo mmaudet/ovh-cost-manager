@@ -331,16 +331,21 @@ describe('the months that the credit of GET /api/consumption/credit lasts', () =
   });
 
   // Paris's project consumed 150 €, 200 € and 120 € in the three months before the current
-  // one, and 900 € the month before them; Lyon's 500 € two months before the current one
+  // one, and 900 € the month before them; Lyon's 500 € two months before the current one, with
+  // its credit used up, and its other project 300 €, without a credit: that consumption is not
+  // taken off a credit
   const seedBills = (db) => {
     db.accounts.upsert({ nic: LYON, currency: 'EUR' });
     db.accounts.upsert({ nic: PARIS, currency: 'EUR' });
     project(db, 'project-paris', 'Paris', PARIS);
     project(db, 'project-lyon', 'Lyon', LYON);
-    db.cloudDetails.replaceCredits('project-paris', [{
-      credit_id: '1', description: null, available: 600, total: null, currency: 'EUR',
+    project(db, 'project-lyon-paid', 'Lyon paid', LYON);
+    const credit = (credit_id, available) => ({
+      credit_id, description: null, available, total: null, currency: 'EUR',
       valid_from: null, valid_to: null,
-    }]);
+    });
+    db.cloudDetails.replaceCredits('project-paris', [credit('1', 600)]);
+    db.cloudDetails.replaceCredits('project-lyon', [credit('2', 0)]);
     bill(db, 'FR-4', dayOf(-3), PARIS);
     bill(db, 'FR-3', dayOf(-2), PARIS);
     bill(db, 'FR-2', dayOf(-1), PARIS);
@@ -356,6 +361,7 @@ describe('the months that the credit of GET /api/consumption/credit lasts', () =
       line('FR-2-2', 'FR-2', null, 1000),
       line('FR-1-1', 'FR-1', 'project-paris', 120),
       line('FR-LYON-1', 'FR-LYON', 'project-lyon', 500),
+      line('FR-LYON-2', 'FR-LYON', 'project-lyon-paid', 300),
     ]);
   };
 
@@ -376,18 +382,20 @@ describe('the months that the credit of GET /api/consumption/credit lasts', () =
     });
   });
 
-  test("adds up every account's consumption of each month without the parameter", async () => {
-    expect((await server.get('/api/consumption/credit')).body).toMatchObject({
-      available_total: 600,
-      months_remaining: 0.86,
-      reference_month: shiftMonth(current, -2),
-      reference_total: 700,
+  // The credit of a project pays for that project's consumption alone
+  test('divides by the consumption of the projects whose credit counts without the parameter',
+    async () => {
+      expect((await server.get('/api/consumption/credit')).body).toMatchObject({
+        available_total: 600,
+        months_remaining: 3,
+        reference_month: shiftMonth(current, -2),
+        reference_total: 200,
+      });
     });
-  });
 
-  test('lasts no month for an account without a credit', async () => {
+  test('lasts no month for an account whose credits are used up', async () => {
     expect((await server.get(`/api/consumption/credit${of(LYON)}`)).body).toMatchObject({
-      available_total: 0, months_remaining: 0, reference_total: 500, known_count: 0,
+      available_total: 0, months_remaining: 0, reference_total: 500, known_count: 1,
     });
   });
 });

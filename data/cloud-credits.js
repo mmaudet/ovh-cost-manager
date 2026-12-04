@@ -80,10 +80,25 @@ function remainingCredit(credits, now) {
 }
 
 /**
+ * The projects whose consumption the credit remaining pays for: those of the credits that count
+ * now, as a project's credit pays for that project's consumption alone, or, when none counts any
+ * more, those of the credits stored, whose consumption the credit then lasts no month of.
+ * @param {{project_id: string, available: number, valid_to: ?string}[]} credits - The credits
+ *   of the projects, as the import stored them
+ * @param {Date} now
+ * @returns {string[]} Each project once
+ */
+function creditedProjects(credits, now) {
+  const counted = credits.filter((credit) => countsNow(credit, now));
+  return [...new Set((counted.length > 0 ? counted : credits).map(({ project_id: id }) => id))];
+}
+
+/**
  * How many months of consumption the credit remaining lasts: the credit divided by what the
  * Public Cloud consumed in the month that consumed most among the months of use given, the three
- * months before the current one. The current month's consumption is not taken off the credit
- * until it is billed: the current month is among the months that the credit lasts.
+ * months before the current one, of the projects that it pays for (creditedProjects()). The
+ * current month's consumption is not taken off the credit until it is billed: the current month
+ * is among the months that the credit lasts.
  * @param {number} availableTotal - The credit remaining (remainingCredit())
  * @param {{month: string, total: number}[]} monthlyConsumption - The consumption of each month of
  *   use, before the credits, oldest first
@@ -105,4 +120,6 @@ function creditDuration(availableTotal, monthlyConsumption) {
   };
 }
 
-module.exports = { countsNow, creditDuration, readCredit, remainingCredit };
+module.exports = {
+  countsNow, creditDuration, creditedProjects, readCredit, remainingCredit,
+};

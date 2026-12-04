@@ -84,9 +84,11 @@ OVH API ──> data/import.js ──> SQLite (ovh-bills.db) ──> server/inde
     stored means the import did not fetch them: `/api/consumption/credit` gives the credit with
     `known_count`, the credits stored, and the KPI card next to the forecast shows it once one
     is, at 0 € circled in red when none counts any more. The route also gives how many months
-    the credit lasts (`creditDuration()`): the credit divided by what the projects consumed,
-    before the credits, in the month of use that consumed most among the three before the
-    current one (`db.cloudDetails.getCloudConsumptionByMonth()`). The current month counts among
+    the credit lasts (`creditDuration()`): the credit divided by what the projects that it pays
+    for consumed (`creditedProjects()`), before the credits, in the month of use that consumed
+    most among the three before the current one (`db.cloudDetails.getCloudConsumptionByMonth()`):
+    a project's credit pays for that project alone, so those whose credit counts, or, when none
+    counts any more, those with a credit stored, which the credit then lasts no month of. The current month counts among
     them, as its consumption is not taken off the credit until it is billed. A second card shows
     it, circled in red below one month; `/api/projects/enriched` gives each
     project's, `remaining_credit`, `null` while none of its credits is stored, which the Public
@@ -266,9 +268,8 @@ NIC handle:
 
 A single-account installation sends the same requests as before the accounts, under the
 same query keys, plus `GET /api/accounts` under `['accounts']` and the remaining Public Cloud
-credit under `['publicCloudCredit']`, whose card shows only while a credit counts, while the page
-does not project
-the month in progress, and shows the same page:
+credit under `['publicCloudCredit']`, whose cards show once the import stored a credit, while
+the page does not project the month in progress, and shows the same page:
 `dashboard/test/shell-queries.test.jsx` pins the keys, and the real-data comparison of
 `CONTRIBUTING.md` checks the page.
 

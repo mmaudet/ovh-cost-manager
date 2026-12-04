@@ -4,7 +4,9 @@
  * counts the credits still available and still valid at the time it is read.
  */
 
-const { creditDuration, readCredit, remainingCredit } = require('../data/cloud-credits');
+const {
+  creditDuration, creditedProjects, readCredit, remainingCredit,
+} = require('../data/cloud-credits');
 
 // Now, as the server reads the credits: 15 September 2026, noon in Paris
 const NOW = new Date('2026-09-15T12:00:00+02:00');
@@ -93,6 +95,27 @@ describe('remainingCredit', () => {
 
   test('knows no credit without any stored', () => {
     expect(remainingCredit([], NOW)).toMatchObject({ available_total: 0, known_count: 0 });
+  });
+});
+
+describe('creditedProjects', () => {
+  const credit = (project_id, available, valid_to = null) => ({ project_id, available, valid_to });
+
+  test('gives the projects of the credits that count, once each', () => {
+    expect(creditedProjects([
+      credit('p1', 100),
+      credit('p1', 20, '2027-01-01T00:00:00+01:00'),
+      // Used up, and ended: their projects consume no credit any more
+      credit('p2', 0),
+      credit('p3', 50, '2020-01-01T00:00:00+01:00'),
+      credit('p4', 10),
+    ], NOW)).toEqual(['p1', 'p4']);
+  });
+
+  test('gives the projects of the credits stored when none counts any more', () => {
+    expect(creditedProjects([credit('p2', 0), credit('p3', 50, '2020-01-01T00:00:00+01:00')], NOW))
+      .toEqual(['p2', 'p3']);
+    expect(creditedProjects([], NOW)).toEqual([]);
   });
 });
 
