@@ -2278,18 +2278,26 @@ const cloudDetailOps = {
    * @param {string} last - The last month of use, YYYY-MM
    * @param {?string} [account] - The account of the bills (see accountCondition()): every
    *   account's by default
+   * @param {?string[]} [projectIds] - The projects to count: every project by default
    * @returns {{month: string, total: number}[]} Every month from first to last, oldest first, 0
    *   for a month without any line
    */
-  getCloudConsumptionByMonth: (first, last, account = null) => {
+  getCloudConsumptionByMonth: (first, last, account = null, projectIds = null) => {
     const ofBills = accountCondition(account, 'b.account');
+    const ofProjects = projectIds === null
+      ? { sql: '1 = 1', params: [] }
+      : idInList('d.project_id', projectIds);
     const rows = getDb().prepare(`
       SELECT strftime('%Y-%m', substr(b.date, 1, 10), 'start of month', '-1 month') AS month,
         d.description, d.total_price
       FROM bills b
       JOIN bill_details d ON d.bill_id = b.id
       WHERE d.project_id IS NOT NULL AND b.date >= ? AND b.date < ? AND ${ofBills.sql}
-    `).all(`${shiftMonth(first, 1)}-01`, `${shiftMonth(last, 2)}-01`, ...ofBills.params);
+        AND ${ofProjects.sql}
+    `).all(
+      `${shiftMonth(first, 1)}-01`, `${shiftMonth(last, 2)}-01`, ...ofBills.params,
+      ...ofProjects.params,
+    );
     const byMonth = new Map();
     for (const row of rows) {
       if (publicCloudProductOf(row.description) === 'credits') continue;

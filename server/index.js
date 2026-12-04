@@ -11,7 +11,7 @@ const { spawn } = require('child_process');
 const db = require('../data/db');
 const { monthBounds, monthOfDate, shiftMonth } = require('../data/months');
 const { readAccounts } = require('../data/accounts-config');
-const { creditDuration, remainingCredit } = require('../data/cloud-credits');
+const { creditDuration, creditedProjects, remainingCredit } = require('../data/cloud-credits');
 
 // Import auth module
 const auth = require('./auth');
@@ -1220,17 +1220,19 @@ function registerRoutes() {
   // or, without one, of every account's: what their credits still available and still valid
   // today add up to, as their last import with the cloud details stored them, and how many
   // credits it stored, used up and ended included. And how many months of consumption it lasts:
-  // divided by what the Public Cloud consumed in the month of use that consumed most among the
-  // three before the current one, on the bills of the account, the current month among those
-  // that the credit lasts, as its consumption is not taken off the credit until it is billed.
-  // See data/cloud-credits.js.
+  // divided by what the projects that it pays for consumed in the month of use that consumed
+  // most among the three before the current one, on the bills of the account, the current month
+  // among those that the credit lasts, as its consumption is not taken off the credit until it
+  // is billed. See data/cloud-credits.js.
   app.get('/api/consumption/credit', accountParameter, (req, res) => {
     try {
       const now = new Date();
-      const credit = remainingCredit(db.cloudDetails.getCredits(req.account), now);
+      const credits = db.cloudDetails.getCredits(req.account);
+      const credit = remainingCredit(credits, now);
       const current = monthOfDate(now);
       const consumption = db.cloudDetails.getCloudConsumptionByMonth(
         shiftMonth(current, -3), shiftMonth(current, -1), req.account,
+        creditedProjects(credits, now),
       );
       res.json({ ...credit, ...creditDuration(credit.available_total, consumption) });
     } catch (err) {

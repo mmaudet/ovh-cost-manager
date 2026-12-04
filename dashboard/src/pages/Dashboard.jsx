@@ -821,7 +821,8 @@ export default function Dashboard() {
             {/* How many months of consumption that credit lasts: divided by what the Public
                 Cloud consumed in the month that consumed most among the three before the
                 current one, which counts among them, as its consumption is not taken off the
-                credit until it is billed. Circled in red below one month */}
+                credit until it is billed. Circled in red below one month. One month apart
+                from several as the figure shows, to the tenth */}
             {showsCredit && (
               <div
                 className={`${FIGURE_CARD} ${creditBelowOneMonth
@@ -839,7 +840,9 @@ export default function Dashboard() {
                     ? '-'
                     : `${publicCloudCredit.months_remaining.toLocaleString(locale, {
                       minimumFractionDigits: 1, maximumFractionDigits: 1,
-                    })} ${t(publicCloudCredit.months_remaining === 1 ? 'creditMonth' : 'creditMonths')}`}
+                    })} ${t(Math.round(publicCloudCredit.months_remaining * 10) === 10
+                      ? 'creditMonth'
+                      : 'creditMonths')}`}
                 </div>
                 <div className="text-sm text-gray-500 mt-2">
                   {publicCloudCredit.reference_month
